@@ -36,17 +36,18 @@ supabase db push            # Apply migrations
 ### Workspace Structure
 
 This is a pnpm workspace monorepo:
-- `apps/web/` - Next.js App Router application (currently empty, to be initialized)
-- `supabase/sql/` - Database migration files (numbered sequentially: 001_schema.sql, etc.)
+- `apps/web/` - Next.js App Router application
+- `supabase/sql/` - Database SQL files, numbered sequentially (`001_…` to `013_…`); retired scripts in `archive/`
 - `docs/` - Architecture documentation and planning materials
 
 ### Tech Stack
 
-- **Frontend**: Next.js 15 (App Router), TypeScript, shadcn/ui
+- **Frontend**: Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS 4, shadcn/ui (Radix)
 - **Backend**: Supabase (PostgreSQL + Auth + RLS)
-- **State Management**: Zustand (planned)
-- **Validation**: Zod + react-hook-form (planned)
-- **Testing**: Vitest + React Testing Library (planned)
+- **Receipt OCR**: Gemini (`@google/genai`)
+- **State Management**: Zustand
+- **Validation**: Zod + react-hook-form
+- **Testing**: Vitest + React Testing Library, Playwright (E2E)
 - **Package Manager**: pnpm
 
 ### Data Model
@@ -64,12 +65,14 @@ Core entities and their relationships:
 
 **MVP Constraint**: Each user belongs to exactly one household.
 
-### State Management Architecture (Planned)
+### State Management Architecture
 
 - `useAuthStore` - Session, user, auth actions (signIn, signUp, signOut)
 - `useHouseholdStore` - Current household, members, join code generation/consumption
 - `useTransactionStore` - Fetch/create/delete transactions
 - `useSettlementStore` - Fetch balances (via RPC), record settlements
+
+Other stores (dashboard, recurring expenses/incomes, receipt scans) follow the same `useXStore` pattern in `src/store/`.
 
 ### RLS Security
 
@@ -102,7 +105,7 @@ Balance calculation uses `get_household_balances(household_id)` RPC function.
 
 ## Directory Organization
 
-Once Next.js is initialized (`apps/web/`):
+Under `apps/web/`:
 - `src/app/` - App Router pages and route groups (lowercase)
 - `src/components/` - React components (PascalCase)
   - `components/layout/` - AppShell, headers
@@ -110,15 +113,15 @@ Once Next.js is initialized (`apps/web/`):
   - `components/modals/` - CreateHouseholdModal, TransactionModal, etc.
 - `src/store/` - Zustand stores (useXStore pattern)
 - `src/services/` - Supabase API wrappers
-- `src/lib/` - Utility functions, supabaseClient.ts
+- `src/lib/` - Utility functions; Supabase clients in `src/lib/supabase/` (`client.ts`, `server.ts`)
 
 ## Testing Strategy
 
 - **Unit tests**: Zustand stores and service layer (Vitest)
 - **Component tests**: React Testing Library, co-locate as `<Component>.test.tsx`
-- **E2E tests**: Playwright (planned) - happy paths for join code → transaction → settlement
+- **E2E tests**: Playwright (`apps/web/e2e/`, `pnpm --filter web test:e2e`) - happy paths for join code → transaction → settlement
 - Mock Supabase clients via dependency injection
-- Run with `--runInBand` when using timers or date mocking
+- Run with `--no-file-parallelism` when using timers or date mocking
 
 ## Database Workflow
 
@@ -134,6 +137,7 @@ Required keys (set in `apps/web/.env.local`):
 - `NEXT_PUBLIC_SUPABASE_URL` - Supabase project URL
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY` - Public anonymous key
 - `SUPABASE_SERVICE_ROLE_KEY` - Server-side operations (keep secret)
+- `GEMINI_API_KEY` / `GEMINI_MODEL` - Receipt OCR (server-side only)
 
 Commit `.env.example` with placeholder values for onboarding.
 
@@ -155,14 +159,14 @@ Vercel など本番ではこの変数と資格情報変数を設定しないこ�
 **テストアカウントの削除**: 不要になったら Supabase ダッシュボードの Authentication からテストユーザー
 （`@example.com`）を削除し、`households` の「テスト世帯」（固定 UUID `00000000-0000-4000-8000-000000000001`）を削除する。
 
-## MVP Categories (Fixed)
+## Categories
 
-食費, 外食費, 日用品, 医療費, 家具・家電, 子ども, その他
+Defined in `apps/web/src/constants/categories.ts` (expense and income categories); treat that file as the source of truth.
 
 ## Coding Conventions
 
 - TypeScript strict mode enabled
-- Prettier defaults (2-space indent, trailing commas)
+- 2-space indent, trailing commas (ESLint via `eslint-config-next`; no Prettier config)
 - React components: PascalCase
 - Utility functions: camelCase
 - Zustand hooks: `useXStore` pattern
@@ -170,7 +174,7 @@ Vercel など本番ではこの変数と資格情報変数を設定しないこ�
 
 ## Git Workflow
 
-- Base branch: `develop`
+- Base branch: `main`
 - Feature branches: `feature/<topic>`
 - PR requirements: summary, screenshots/output, backlog IDs, migration notes
 - Verify locally before PR: lint, build, tests, `supabase db push --dry-run`
